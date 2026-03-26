@@ -110,7 +110,7 @@
         function speakWord(text) {
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = 'en-US';
-            utterance.rate = 0.75;
+            utterance.rate = 0.5;
             speechSynthesis.speak(utterance);
         }
 
