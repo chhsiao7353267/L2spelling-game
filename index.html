@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>職業單字拼寫 - 60秒挑戰版</title>
+    <title>職業單字拼寫 - 完美精準版</title>
     <style>
         :root {
             --primary-color: #4a90e2;
@@ -17,20 +17,23 @@
         #game-container { 
             background: white; padding: 30px; border-radius: 20px; 
             box-shadow: 0 10px 30px rgba(0,0,0,0.08); text-align: center; 
-            max-width: 700px; width: 90%; position: relative; min-height: 500px;
+            max-width: 700px; width: 90%; position: relative; min-height: 520px;
         }
 
-        #start-screen {
+        /* 遮罩畫面 (開始與結束) */
+        .overlay {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             background: white; z-index: 100; display: flex; flex-direction: column;
             justify-content: center; align-items: center; border-radius: 20px;
         }
-        #begin-btn {
+
+        .btn-main {
             padding: 15px 40px; font-size: 24px; background: var(--success-color);
             color: white; border: none; border-radius: 50px; cursor: pointer;
             box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3); transition: transform 0.2s;
+            margin-top: 20px;
         }
-        #begin-btn:hover { transform: scale(1.1); }
+        .btn-main:hover { transform: scale(1.1); }
 
         #timer-container { width: 100%; height: 12px; background: #eee; border-radius: 6px; margin-bottom: 20px; overflow: hidden; }
         #timer-bar { width: 100%; height: 100%; background: var(--success-color); transition: width 1s linear; }
@@ -43,7 +46,8 @@
             justify-content: center; align-items: center; background-color: #fcfcfc; border: 2px dashed #ddd; 
         }
         
-        .error-shake { background-color: #ffebee !important; border-color: var(--error-color) !important; animation: shake 0.4s ease-in-out; }
+        /* 錯誤震動動畫 */
+        .error-shake { background-color: #ffebee !important; border-color: var(--error-color) !important; color: var(--error-color) !important; animation: shake 0.4s ease-in-out; }
         @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
         
         .keyboard { display: grid; grid-template-columns: repeat(13, 1fr); gap: 8px; margin-top: 20px; }
@@ -55,17 +59,23 @@
         .letter-btn:hover { background: var(--primary-color); color: white; border-color: var(--primary-color); }
         
         .special-keys { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 15px; }
-        .action-btn { padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
-        #message { margin-top: 10px; font-weight: bold; min-height: 24px; }
+        .action-btn { padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; background: #eee; }
+        #message { margin-top: 10px; font-weight: bold; min-height: 24px; font-size: 18px; }
     </style>
 </head>
 <body>
 
     <div id="game-container">
-        <div id="start-screen">
-            <h1 style="color: #333;">職業單字挑戰 (60秒版)</h1>
-            <p style="color: #666; margin-bottom: 30px;">每題有 60 秒時間，準備好了嗎？</p>
-            <button id="begin-btn">開始遊戲</button>
+        <div id="start-screen" class="overlay">
+            <h1 style="color: #333;">職業單字拼寫挑戰</h1>
+            <p style="color: #666; margin: 0 20px;">限時 60 秒，點錯字母就會重來喔！</p>
+            <button id="begin-btn" class="btn-main">開始遊戲</button>
+        </div>
+
+        <div id="finish-screen" class="overlay" style="display: none;">
+            <h1 style="color: #f39c12;">🏆 恭喜破關！</h1>
+            <p id="final-status" style="font-size: 20px; color: #555;">你完成所有單字拼寫了！</p>
+            <button id="restart-btn" class="btn-main">再做一次</button>
         </div>
 
         <div id="timer-text">剩餘時間：60 秒</div>
@@ -78,7 +88,7 @@
         <div class="keyboard" id="keyboard"></div>
 
         <div class="special-keys">
-            <button class="action-btn" id="space-btn" style="background:#eee;">Space (空白鍵)</button>
+            <button class="action-btn" id="space-btn">Space (空白鍵)</button>
             <button class="action-btn" id="clear-btn" style="background:#fab1a0; color:#d63031;">手動清空</button>
         </div>
     </div>
@@ -92,11 +102,11 @@
         ];
 
         let currentTarget = "", currentInput = "", shuffledList = [], currentIndex = 0, isLocked = true, timeLeft = 60, timerInterval = null;
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
         let audioCtx;
 
         function playTone(freq, duration, type = 'sine', startTime = 0) {
-            if (!audioCtx) audioCtx = new AudioContext();
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
             osc.type = type;
@@ -110,12 +120,13 @@
         function speakWord(text) {
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = 'en-US';
-            utterance.rate = 0.5;
+            utterance.rate = 0.85;
             speechSynthesis.speak(utterance);
         }
 
         function createKeyboard() {
             const kb = document.getElementById('keyboard');
+            kb.innerHTML = '';
             'abcdefghijklmnopqrstuvwxyz'.split('').forEach(l => {
                 const btn = document.createElement('button');
                 btn.className = 'letter-btn';
@@ -127,13 +138,13 @@
 
         function startTimer() {
             clearInterval(timerInterval);
-            timeLeft = 60; // 調整為 60 秒
+            timeLeft = 60;
             updateTimerUI();
             timerInterval = setInterval(() => {
                 if (!isLocked) { 
                     timeLeft--; 
                     updateTimerUI(); 
-                    if (timeLeft <= 0) handleTimeout(); 
+                    if (timeLeft <= 0) handleMistake("時間到！重新挑戰"); 
                 }
             }, 1000);
         }
@@ -141,28 +152,17 @@
         function updateTimerUI() {
             const bar = document.getElementById('timer-bar');
             const text = document.getElementById('timer-text');
-            const totalTime = 60;
-            bar.style.width = (timeLeft / totalTime) * 100 + "%";
+            bar.style.width = (timeLeft / 60) * 100 + "%";
             text.textContent = `剩餘時間：${timeLeft} 秒`;
-            
-            // 顏色預警調整
-            if (timeLeft <= 20) {
-                bar.style.backgroundColor = "red";
-                text.style.color = "red";
-            } else if (timeLeft <= 40) {
-                bar.style.backgroundColor = "orange";
-                text.style.color = "orange";
-            } else {
-                bar.style.backgroundColor = "#27ae60";
-                text.style.color = "black";
-            }
+            bar.style.backgroundColor = timeLeft <= 20 ? "red" : (timeLeft <= 40 ? "orange" : "#27ae60");
         }
 
-        function handleTimeout() {
+        // 統一處理錯誤重來邏輯 (點錯或超時)
+        function handleMistake(msg) {
             isLocked = true; 
             clearInterval(timerInterval);
             document.getElementById('answer-display').classList.add('error-shake');
-            document.getElementById('message').textContent = "超時或拼錯！重試此題";
+            document.getElementById('message').textContent = msg;
             document.getElementById('message').style.color = "red";
             playTone(150, 0.5, 'sawtooth');
             
@@ -173,7 +173,7 @@
                 isLocked = false; 
                 startTimer();
                 speakWord(currentTarget);
-            }, 1500);
+            }, 1000);
         }
 
         function nextQuestion() {
@@ -190,19 +190,27 @@
 
         function handleInput(char) {
             if (isLocked) return;
-            currentInput += char;
-            updateDisplay();
-            
-            if (currentInput === currentTarget) {
-                isLocked = true; 
-                clearInterval(timerInterval);
-                playTone(523.25, 0.2); 
-                speakWord(currentTarget);
-                document.getElementById('message').textContent = "太棒了！答對了！";
-                document.getElementById('message').style.color = "green";
-                setTimeout(() => { currentIndex++; nextQuestion(); }, 1200);
-            } else if (currentInput.length >= currentTarget.length) {
-                handleTimeout();
+
+            const nextCorrectChar = currentTarget[currentInput.length];
+
+            // 1. 檢查點選的字母是否正確
+            if (char === nextCorrectChar) {
+                currentInput += char;
+                updateDisplay();
+                
+                // 檢查是否拼完
+                if (currentInput === currentTarget) {
+                    isLocked = true; 
+                    clearInterval(timerInterval);
+                    playTone(523.25, 0.2); 
+                    speakWord(currentTarget);
+                    document.getElementById('message').textContent = "Excellent!";
+                    document.getElementById('message').style.color = "green";
+                    setTimeout(() => { currentIndex++; nextQuestion(); }, 1200);
+                }
+            } else {
+                // 點錯了！立刻重來
+                handleMistake("字母順序點錯囉！請重拼");
             }
         }
 
@@ -211,24 +219,30 @@
         function finishGame() {
             isLocked = true;
             clearInterval(timerInterval);
-            document.getElementById('question-display').textContent = "🏆 挑戰成功！";
-            document.getElementById('timer-container').style.display = "none";
-            document.getElementById('timer-text').style.display = "none";
-            document.getElementById('answer-display').textContent = "Master of Words!";
-            speakWord("Excellent work! You finished the game!");
+            document.getElementById('finish-screen').style.display = 'flex';
+            speakWord("Great job! You finished the game!");
+            const notes = [523.25, 659.25, 783.99, 1046.50];
+            notes.forEach((f, i) => playTone(f, 0.8, 'triangle', i * 0.2));
         }
 
+        // 開始遊戲按鈕
         document.getElementById('begin-btn').onclick = () => {
-            audioCtx = new AudioContext();
             document.getElementById('start-screen').style.display = 'none';
-            const silent = new SpeechSynthesisUtterance("");
-            speechSynthesis.speak(silent);
+            nextQuestion();
+        };
+
+        // 再做一次按鈕
+        document.getElementById('restart-btn').onclick = () => {
+            document.getElementById('finish-screen').style.display = 'none';
+            currentIndex = 0;
+            shuffledList = [...wordList].sort(() => Math.random() - 0.5);
             nextQuestion();
         };
 
         document.getElementById('space-btn').onclick = () => handleInput(' ');
         document.getElementById('clear-btn').onclick = () => { if(!isLocked) { currentInput = ""; updateDisplay(); } };
         
+        // 初始化
         shuffledList = [...wordList].sort(() => Math.random() - 0.5);
         createKeyboard();
     </script>
