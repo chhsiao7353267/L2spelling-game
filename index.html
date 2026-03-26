@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>職業單字拼寫 - 60秒挑戰版</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --error-color: #e74c3c;
+            --success-color: #27ae60;
+            --warning-color: #f1c40f;
+            --bg-color: #f8f9fa;
+        }
+        body { font-family: 'Segoe UI', "Microsoft JhengHei", sans-serif; background-color: var(--bg-color); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; overflow: hidden; }
+        
+        #game-container { 
+            background: white; padding: 30px; border-radius: 20px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08); text-align: center; 
+            max-width: 700px; width: 90%; position: relative; min-height: 500px;
+        }
+
+        #start-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; z-index: 100; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; border-radius: 20px;
+        }
+        #begin-btn {
+            padding: 15px 40px; font-size: 24px; background: var(--success-color);
+            color: white; border: none; border-radius: 50px; cursor: pointer;
+            box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3); transition: transform 0.2s;
+        }
+        #begin-btn:hover { transform: scale(1.1); }
+
+        #timer-container { width: 100%; height: 12px; background: #eee; border-radius: 6px; margin-bottom: 20px; overflow: hidden; }
+        #timer-bar { width: 100%; height: 100%; background: var(--success-color); transition: width 1s linear; }
+        #timer-text { font-weight: bold; font-size: 18px; margin-bottom: 10px; }
+        
+        #question-display { font-size: 28px; margin-bottom: 15px; color: #2c3e50; font-weight: bold; }
+        #answer-display { 
+            font-size: 32px; font-weight: bold; letter-spacing: 2px; min-height: 60px; 
+            margin: 15px 0; padding: 10px; border-radius: 10px; display: flex; 
+            justify-content: center; align-items: center; background-color: #fcfcfc; border: 2px dashed #ddd; 
+        }
+        
+        .error-shake { background-color: #ffebee !important; border-color: var(--error-color) !important; animation: shake 0.4s ease-in-out; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+        
+        .keyboard { display: grid; grid-template-columns: repeat(13, 1fr); gap: 8px; margin-top: 20px; }
+        .letter-btn { 
+            width: 100%; aspect-ratio: 1; display: flex; align-items: center; 
+            justify-content: center; background: #fff; border: 1px solid #dcdde1; 
+            border-radius: 6px; font-size: 18px; cursor: pointer; font-weight: bold;
+        }
+        .letter-btn:hover { background: var(--primary-color); color: white; border-color: var(--primary-color); }
+        
+        .special-keys { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 15px; }
+        .action-btn { padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        #message { margin-top: 10px; font-weight: bold; min-height: 24px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="start-screen">
+            <h1 style="color: #333;">職業單字挑戰 (60秒版)</h1>
+            <p style="color: #666; margin-bottom: 30px;">每題有 60 秒時間，準備好了嗎？</p>
+            <button id="begin-btn">開始遊戲</button>
+        </div>
+
+        <div id="timer-text">剩餘時間：60 秒</div>
+        <div id="timer-container"><div id="timer-bar"></div></div>
+        
+        <div id="question-display">準備中...</div>
+        <div id="answer-display"></div>
+        <div id="message"></div>
+
+        <div class="keyboard" id="keyboard"></div>
+
+        <div class="special-keys">
+            <button class="action-btn" id="space-btn" style="background:#eee;">Space (空白鍵)</button>
+            <button class="action-btn" id="clear-btn" style="background:#fab1a0; color:#d63031;">手動清空</button>
+        </div>
+    </div>
+
+    <script>
+        const wordList = [
+            { ch: "藝術家", en: "an artist" }, { ch: "牙醫", en: "a dentist" },
+            { ch: "農夫", en: "a farmer" }, { ch: "作家", en: "a writer" },
+            { ch: "籃球員", en: "a basketball player" }, { ch: "公車司機", en: "a bus driver" },
+            { ch: "警察", en: "a police officer" }, { ch: "歌手", en: "a singer" }
+        ];
+
+        let currentTarget = "", currentInput = "", shuffledList = [], currentIndex = 0, isLocked = true, timeLeft = 60, timerInterval = null;
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function playTone(freq, duration, type = 'sine', startTime = 0) {
+            if (!audioCtx) audioCtx = new AudioContext();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime + startTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime + startTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + startTime + duration);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(audioCtx.currentTime + startTime); osc.stop(audioCtx.currentTime + startTime + duration);
+        }
+
+        function speakWord(text) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.85;
+            speechSynthesis.speak(utterance);
+        }
+
+        function createKeyboard() {
+            const kb = document.getElementById('keyboard');
+            'abcdefghijklmnopqrstuvwxyz'.split('').forEach(l => {
+                const btn = document.createElement('button');
+                btn.className = 'letter-btn';
+                btn.textContent = l;
+                btn.onclick = () => handleInput(l);
+                kb.appendChild(btn);
+            });
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timeLeft = 60; // 調整為 60 秒
+            updateTimerUI();
+            timerInterval = setInterval(() => {
+                if (!isLocked) { 
+                    timeLeft--; 
+                    updateTimerUI(); 
+                    if (timeLeft <= 0) handleTimeout(); 
+                }
+            }, 1000);
+        }
+
+        function updateTimerUI() {
+            const bar = document.getElementById('timer-bar');
+            const text = document.getElementById('timer-text');
+            const totalTime = 60;
+            bar.style.width = (timeLeft / totalTime) * 100 + "%";
+            text.textContent = `剩餘時間：${timeLeft} 秒`;
+            
+            // 顏色預警調整
+            if (timeLeft <= 20) {
+                bar.style.backgroundColor = "red";
+                text.style.color = "red";
+            } else if (timeLeft <= 40) {
+                bar.style.backgroundColor = "orange";
+                text.style.color = "orange";
+            } else {
+                bar.style.backgroundColor = "#27ae60";
+                text.style.color = "black";
+            }
+        }
+
+        function handleTimeout() {
+            isLocked = true; 
+            clearInterval(timerInterval);
+            document.getElementById('answer-display').classList.add('error-shake');
+            document.getElementById('message').textContent = "超時或拼錯！重試此題";
+            document.getElementById('message').style.color = "red";
+            playTone(150, 0.5, 'sawtooth');
+            
+            setTimeout(() => {
+                currentInput = ""; 
+                document.getElementById('answer-display').classList.remove('error-shake');
+                updateDisplay(); 
+                isLocked = false; 
+                startTimer();
+                speakWord(currentTarget);
+            }, 1500);
+        }
+
+        function nextQuestion() {
+            if (currentIndex >= shuffledList.length) { finishGame(); return; }
+            currentTarget = shuffledList[currentIndex].en;
+            currentInput = ""; 
+            isLocked = false;
+            document.getElementById('question-display').textContent = `題目：${shuffledList[currentIndex].ch}`;
+            document.getElementById('message').textContent = "";
+            updateDisplay();
+            startTimer();
+            setTimeout(() => speakWord(currentTarget), 300);
+        }
+
+        function handleInput(char) {
+            if (isLocked) return;
+            currentInput += char;
+            updateDisplay();
+            
+            if (currentInput === currentTarget) {
+                isLocked = true; 
+                clearInterval(timerInterval);
+                playTone(523.25, 0.2); 
+                speakWord(currentTarget);
+                document.getElementById('message').textContent = "太棒了！答對了！";
+                document.getElementById('message').style.color = "green";
+                setTimeout(() => { currentIndex++; nextQuestion(); }, 1200);
+            } else if (currentInput.length >= currentTarget.length) {
+                handleTimeout();
+            }
+        }
+
+        function updateDisplay() { document.getElementById('answer-display').textContent = currentInput; }
+
+        function finishGame() {
+            isLocked = true;
+            clearInterval(timerInterval);
+            document.getElementById('question-display').textContent = "🏆 挑戰成功！";
+            document.getElementById('timer-container').style.display = "none";
+            document.getElementById('timer-text').style.display = "none";
+            document.getElementById('answer-display').textContent = "Master of Words!";
+            speakWord("Excellent work! You finished the game!");
+        }
+
+        document.getElementById('begin-btn').onclick = () => {
+            audioCtx = new AudioContext();
+            document.getElementById('start-screen').style.display = 'none';
+            const silent = new SpeechSynthesisUtterance("");
+            speechSynthesis.speak(silent);
+            nextQuestion();
+        };
+
+        document.getElementById('space-btn').onclick = () => handleInput(' ');
+        document.getElementById('clear-btn').onclick = () => { if(!isLocked) { currentInput = ""; updateDisplay(); } };
+        
+        shuffledList = [...wordList].sort(() => Math.random() - 0.5);
+        createKeyboard();
+    </script>
+</body>
+</html>
